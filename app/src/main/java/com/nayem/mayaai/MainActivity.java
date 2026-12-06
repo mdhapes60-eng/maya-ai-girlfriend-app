@@ -16,7 +16,7 @@ public class MainActivity extends Activity {
             @Override public void onEndOfSpeech() {}
             @Override public void onPartialResults(Bundle b) {}
             @Override public void onEvent(int t, Bundle b) {}
-            @Override public void onError(int e) { runOnUiThread(() -> webView.evaluateJavascript("window.onMayaTurboVoice && window.onMayaTurboVoice('')", null)); }
+            @Override public void onError(int e) { runOnUiThread(() -> webView.evaluateJavascript("window.onMayaTurboError && window.onMayaTurboError(" + e + ")", null)); }
             @Override public void onResults(Bundle r) {
                 ArrayList<String> m = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (m != null && !m.isEmpty()) {
@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void requestIgnoreBattery() { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
         @JavascriptInterface public void startVoiceInput(String lang) {
             runOnUiThread(() -> {
+                try { sr.cancel(); } catch (Exception ignored) {}
                 Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang != null ? lang : "bn-BD"); sr.startListening(i);
