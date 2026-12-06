@@ -1,21 +1,16 @@
 package com.nayem.mayaai;
 import android.Manifest; import android.app.Activity; import android.content.*; import android.content.pm.*;
 import android.database.Cursor; import android.hardware.camera2.CameraManager; import android.net.Uri; import android.os.*;
-import android.provider.*; import android.speech.*; import android.speech.tts.TextToSpeech;
-import android.webkit.*; import android.widget.Toast; import java.util.*;
+import android.provider.*; import android.speech.*; import android.webkit.*; import android.widget.Toast; import java.util.*;
 
 public class MainActivity extends Activity {
-    private WebView webView; private ValueCallback<Uri[]> filePathCallback; private TextToSpeech tts; private SpeechRecognizer sr;
+    private WebView webView; private ValueCallback<Uri[]> filePathCallback; private SpeechRecognizer sr;
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        tts = new TextToSpeech(this, s -> {
-            if (s == TextToSpeech.SUCCESS) { tts.setLanguage(new Locale("bn", "BD")); tts.setPitch(1.25f); tts.setSpeechRate(1.02f); }
-        });
         sr = SpeechRecognizer.createSpeechRecognizer(this);
         sr.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle b) {}
             @Override public void onBeginningOfSpeech() {
-                if (tts != null) tts.stop();
                 runOnUiThread(() -> webView.evaluateJavascript("window.stopMayaAudio && window.stopMayaAudio()", null));
             }
             @Override public void onRmsChanged(float v) {}
@@ -64,13 +59,10 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == 303 && filePathCallback != null) { filePathCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data)); filePathCallback = null; }
     }
-    @Override protected void onDestroy() { super.onDestroy(); if (sr != null) sr.destroy(); if (tts != null) tts.shutdown(); }
+    @Override protected void onDestroy() { super.onDestroy(); if (sr != null) sr.destroy(); }
     public class AndroidBridge {
         @JavascriptInterface public void requestAllPermsNow() { runOnUiThread(() -> requestAllPerms()); }
-        @JavascriptInterface public void requestIgnoreBattery() {
-            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()));
-            startActivity(i);
-        }
+        @JavascriptInterface public void requestIgnoreBattery() { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
         @JavascriptInterface public void startCallService() {
             Intent i = new Intent(MainActivity.this, CallForegroundService.class);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
@@ -80,11 +72,7 @@ public class MainActivity extends Activity {
             stopService(new Intent(MainActivity.this, CallForegroundService.class));
             stopService(new Intent(MainActivity.this, FloatingBubbleService.class));
         }
-        @JavascriptInterface public void updateBubbleState(String mode) {
-            if (FloatingBubbleService.instance != null) FloatingBubbleService.instance.setOrbColor(mode);
-        }
-        @JavascriptInterface public void speakFemale(String txt) { if (tts != null) { tts.setPitch(1.25f); tts.speak(txt, TextToSpeech.QUEUE_FLUSH, null, "maya1"); } }
-        @JavascriptInterface public void stopSpeak() { if (tts != null) tts.stop(); }
+        @JavascriptInterface public void updateBubbleState(String mode) { if (FloatingBubbleService.instance != null) FloatingBubbleService.instance.setOrbColor(mode); }
         @JavascriptInterface public void startVoiceInput(String lang) {
             runOnUiThread(() -> {
                 Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
@@ -132,7 +120,11 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String getScreenText() {
             if (MayaAccessibilityService.instance != null) return MayaAccessibilityService.instance.readScreen();
-            openAccessibility(); return "Enable Maya Accessibility Service.";
+            openAccessibility(); return "Enable Maya Accessibility Service first.";
+        }
+        @JavascriptInterface public boolean clickByText(String text) {
+            if (MayaAccessibilityService.instance != null) return MayaAccessibilityService.instance.clickByText(text);
+            openAccessibility(); return false;
         }
     }
 }
