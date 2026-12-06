@@ -1,7 +1,5 @@
 package com.nayem.mayaai;
-import android.accessibilityservice.AccessibilityService;
-import android.os.Build;
-import android.view.accessibility.*;
+import android.accessibilityservice.AccessibilityService; import android.os.Build; import android.view.accessibility.*;
 public class MayaAccessibilityService extends AccessibilityService {
     public static MayaAccessibilityService instance;
     @Override public void onServiceConnected() { instance = this; }
