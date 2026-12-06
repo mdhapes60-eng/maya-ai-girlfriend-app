@@ -42,6 +42,12 @@ public class MainActivity extends Activity {
     public class AndroidBridge {
         @JavascriptInterface public void requestAllPermsNow() { runOnUiThread(() -> requestAllPerms()); }
         @JavascriptInterface public void requestIgnoreBattery() { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+        @JavascriptInterface public void goHome() {
+            Intent home = new Intent(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            home.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(home);
+        }
         @JavascriptInterface public void startCallService() {
             Intent i = new Intent(MainActivity.this, CallForegroundService.class);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
@@ -57,26 +63,30 @@ public class MainActivity extends Activity {
             if (num != null) startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + num)));
             else runOnUiThread(() -> Toast.makeText(MainActivity.this, "Contact not found: " + name, Toast.LENGTH_SHORT).show());
         }
-        @JavascriptInterface public void whatsappContact(String name, String msg) {
-            String num = findPhone(name); if (num == null) num = name;
-            num = num.replaceAll("[^0-9+]", ""); if (num.startsWith("01")) num = "88" + num;
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=" + num + "&text=" + Uri.encode(msg))));
-        }
-        @JavascriptInterface public void launchAppByName(String appName) {
+        @JavascriptInterface public void launchAppByName(String rawName) {
+            String q = rawName.toLowerCase().trim();
+            if (q.contains("গ্যালারি") || q.contains("gallery") || q.contains("photo") || q.contains("ছবি")) {
+                Intent g = new Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+                g.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try { startActivity(g); return; } catch (Exception ignored) { q = "photos"; }
+            }
+            if (q.contains("ক্যামেরা") || q.contains("camera")) {
+                try { startActivity(new Intent(MediaStore.ACTION_IMAGE_CAPTURE).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; } catch (Exception ignored) { q = "camera"; }
+            }
+            if (q.contains("ইউটিউব")) q = "youtube";
+            else if (q.contains("ফেসবুক")) q = "facebook";
+            else if (q.contains("টিকটক")) q = "tiktok";
+            else if (q.contains("হোয়াটসঅ্যাপ") || q.contains("হোয়াটসঅ্যাপ")) q = "whatsapp";
+            else if (q.contains("সেটিংস")) { startActivity(new Intent(Settings.ACTION_SETTINGS)); return; }
+
             PackageManager pm = getPackageManager();
             for (ApplicationInfo info : pm.getInstalledApplications(0)) {
-                if (pm.getApplicationLabel(info).toString().toLowerCase().contains(appName.toLowerCase())) {
-                    Intent l = pm.getLaunchIntentForPackage(info.packageName); if (l != null) { startActivity(l); return; }
+                if (pm.getApplicationLabel(info).toString().toLowerCase().contains(q)) {
+                    Intent l = pm.getLaunchIntentForPackage(info.packageName);
+                    if (l != null) { l.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(l); return; }
                 }
             }
-        }
-        @JavascriptInterface public void uninstallApp(String appName) {
-            PackageManager pm = getPackageManager();
-            for (ApplicationInfo info : pm.getInstalledApplications(0)) {
-                if (pm.getApplicationLabel(info).toString().toLowerCase().contains(appName.toLowerCase())) {
-                    startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + info.packageName))); return;
-                }
-            }
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, "App not found: " + rawName, Toast.LENGTH_SHORT).show());
         }
         @JavascriptInterface public void toggleFlashlight(boolean on) {
             try { CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE); cm.setTorchMode(cm.getCameraIdList()[0], on); } catch (Exception ignored) {}
@@ -86,10 +96,6 @@ public class MainActivity extends Activity {
             else startService(new Intent(MainActivity.this, FloatingBubbleService.class));
         }
         @JavascriptInterface public void openAccessibility() { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-        @JavascriptInterface public void doGlobalAction(int code) {
-            if (MayaAccessibilityService.instance != null) MayaAccessibilityService.instance.runGlobal(code);
-            else openAccessibility();
-        }
         @JavascriptInterface public String getScreenText() {
             if (MayaAccessibilityService.instance != null) return MayaAccessibilityService.instance.readScreen();
             openAccessibility(); return "Enable Maya Accessibility Service first.";
