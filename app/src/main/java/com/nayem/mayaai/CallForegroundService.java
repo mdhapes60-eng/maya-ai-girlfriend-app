@@ -8,7 +8,7 @@ public class CallForegroundService extends Service {
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(ch);
             Notification n = new Notification.Builder(this, "maya_call")
                 .setContentTitle("MAYA AI লাইভ কল চলছে")
-                .setContentText("মায়া ব্যাকগ্রাউন্ডে আপনার কথা শুনছে...")
+                .setContentText("মায়া ব্যাকগ্রাউন্ডে শুনছে...")
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now).build();
             startForeground(1001, n);
         }
