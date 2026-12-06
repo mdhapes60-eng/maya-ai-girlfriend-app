@@ -1,32 +1,12 @@
 package com.nayem.mayaai;
 import android.Manifest; import android.app.Activity; import android.content.*; import android.content.pm.*;
 import android.database.Cursor; import android.hardware.camera2.CameraManager; import android.net.Uri; import android.os.*;
-import android.provider.*; import android.speech.*; import android.webkit.*; import android.widget.Toast; import java.util.*;
+import android.provider.*; import android.webkit.*; import android.widget.Toast; import java.util.*;
 
 public class MainActivity extends Activity {
-    private WebView webView; private ValueCallback<Uri[]> filePathCallback; private SpeechRecognizer sr;
+    private WebView webView; private ValueCallback<Uri[]> filePathCallback;
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        sr = SpeechRecognizer.createSpeechRecognizer(this);
-        sr.setRecognitionListener(new RecognitionListener() {
-            @Override public void onReadyForSpeech(Bundle b) {}
-            @Override public void onBeginningOfSpeech() {
-                runOnUiThread(() -> webView.evaluateJavascript("window.stopMayaAudio && window.stopMayaAudio()", null));
-            }
-            @Override public void onRmsChanged(float v) {}
-            @Override public void onBufferReceived(byte[] b) {}
-            @Override public void onEndOfSpeech() {}
-            @Override public void onPartialResults(Bundle b) {}
-            @Override public void onEvent(int t, Bundle b) {}
-            @Override public void onError(int e) { runOnUiThread(() -> webView.evaluateJavascript("window.onMayaVoiceResult && window.onMayaVoiceResult('')", null)); }
-            @Override public void onResults(Bundle r) {
-                ArrayList<String> m = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (m != null && !m.isEmpty()) {
-                    String safe = m.get(0).replace("\\", "\\\\").replace("'", "\\'");
-                    runOnUiThread(() -> webView.evaluateJavascript("window.onMayaVoiceResult && window.onMayaVoiceResult('" + safe + "')", null));
-                }
-            }
-        });
         webView = new WebView(this); WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setMediaPlaybackRequiresUserGesture(false); ws.setAllowFileAccess(true);
         webView.setWebViewClient(new WebViewClient());
@@ -59,7 +39,6 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == 303 && filePathCallback != null) { filePathCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data)); filePathCallback = null; }
     }
-    @Override protected void onDestroy() { super.onDestroy(); if (sr != null) sr.destroy(); }
     public class AndroidBridge {
         @JavascriptInterface public void requestAllPermsNow() { runOnUiThread(() -> requestAllPerms()); }
         @JavascriptInterface public void requestIgnoreBattery() { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
@@ -73,13 +52,6 @@ public class MainActivity extends Activity {
             stopService(new Intent(MainActivity.this, FloatingBubbleService.class));
         }
         @JavascriptInterface public void updateBubbleState(String mode) { if (FloatingBubbleService.instance != null) FloatingBubbleService.instance.setOrbColor(mode); }
-        @JavascriptInterface public void startVoiceInput(String lang) {
-            runOnUiThread(() -> {
-                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang != null ? lang : "bn-BD"); sr.startListening(i);
-            });
-        }
         @JavascriptInterface public void callContact(String name) {
             String num = findPhone(name);
             if (num != null) startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + num)));
