@@ -19,6 +19,6 @@ jobs:
       - run: gradle assembleDebug
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: maya-v10.0.${{ github.run_number }}
-          name: Maya AI v10.0.${{ github.run_number }}
+          tag_name: maya-v10.1.${{ github.run_number }}
+          name: Maya AI v10.1.${{ github.run_number }}
           files: app/build/outputs/apk/debug/app-debug.apk
