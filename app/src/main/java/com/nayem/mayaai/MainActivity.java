@@ -1,23 +1,28 @@
 package com.nayem.mayaai;
 import android.Manifest; import android.app.Activity; import android.content.*; import android.content.pm.*;
-import android.database.Cursor; import android.hardware.camera2.CameraManager; import android.net.Uri; import android.os.*;
+import android.database.Cursor; import android.hardware.camera2.CameraManager; import android.media.AudioManager; import android.net.Uri; import android.os.*;
 import android.provider.*; import android.speech.*; import android.webkit.*; import android.widget.Toast; import java.util.*;
 
 public class MainActivity extends Activity {
     private WebView webView; private ValueCallback<Uri[]> filePathCallback; private SpeechRecognizer sr;
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         sr = SpeechRecognizer.createSpeechRecognizer(this);
         sr.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle b) {}
             @Override public void onBeginningOfSpeech() {}
             @Override public void onRmsChanged(float v) {}
             @Override public void onBufferReceived(byte[] b) {}
-            @Override public void onEndOfSpeech() {}
+            @Override public void onEndOfSpeech() { setMediaMode(); }
             @Override public void onPartialResults(Bundle b) {}
             @Override public void onEvent(int t, Bundle b) {}
-            @Override public void onError(int e) { runOnUiThread(() -> webView.evaluateJavascript("window.onMayaTurboError && window.onMayaTurboError(" + e + ")", null)); }
+            @Override public void onError(int e) {
+                setMediaMode();
+                runOnUiThread(() -> webView.evaluateJavascript("window.onMayaTurboError && window.onMayaTurboError(" + e + ")", null));
+            }
             @Override public void onResults(Bundle r) {
+                setMediaMode();
                 ArrayList<String> m = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (m != null && !m.isEmpty()) {
                     String safe = m.get(0).replace("\\", "\\\\").replace("'", "\\'");
@@ -34,6 +39,10 @@ public class MainActivity extends Activity {
         });
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge"); setContentView(webView);
         requestAllPerms(); webView.loadUrl("file:///android_asset/index.html");
+    }
+    private void setMediaMode() {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am != null) { am.setMode(AudioManager.MODE_NORMAL); am.setSpeakerphoneOn(true); }
     }
     private void requestAllPerms() {
         ArrayList<String> list = new ArrayList<>();
@@ -59,6 +68,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy() { super.onDestroy(); if (sr != null) sr.destroy(); }
     public class AndroidBridge {
+        @JavascriptInterface public void setMediaAudioMode() { runOnUiThread(() -> setMediaMode()); }
         @JavascriptInterface public void requestAllPermsNow() { runOnUiThread(() -> requestAllPerms()); }
         @JavascriptInterface public void requestIgnoreBattery() { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
         @JavascriptInterface public void startVoiceInput(String lang) {
@@ -66,7 +76,11 @@ public class MainActivity extends Activity {
                 try { sr.cancel(); } catch (Exception ignored) {}
                 Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang != null ? lang : "bn-BD"); sr.startListening(i);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang != null ? lang : "bn-BD");
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD");
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 550L);
+                i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 450L);
+                sr.startListening(i);
             });
         }
         @JavascriptInterface public void goHome() {
