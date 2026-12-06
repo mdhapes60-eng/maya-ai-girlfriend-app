@@ -11,7 +11,7 @@ public class FloatingBubbleService extends Service {
     @Override public void onCreate() {
         super.onCreate(); instance = this; wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         bubble = new TextView(this); bubble.setText("⚡"); bubble.setTextSize(22); bubble.setGravity(Gravity.CENTER);
-        bubble.setAlpha(0.75f); // Translucent so screen underneath remains visible
+        bubble.setAlpha(0.75f);
         bg = new GradientDrawable(); bg.setShape(GradientDrawable.OVAL);
         bg.setColor(Color.parseColor("#66EC4899")); bg.setStroke(5, ELECTRIC[0]); bubble.setBackground(bg);
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
