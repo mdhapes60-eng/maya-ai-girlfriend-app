@@ -1,12 +1,31 @@
 package com.nayem.mayaai;
 import android.Manifest; import android.app.Activity; import android.content.*; import android.content.pm.*;
 import android.database.Cursor; import android.hardware.camera2.CameraManager; import android.net.Uri; import android.os.*;
-import android.provider.*; import android.webkit.*; import android.widget.Toast; import java.util.*;
+import android.provider.*; import android.speech.*; import android.speech.tts.TextToSpeech; import android.webkit.*; import android.widget.Toast; import java.util.*;
 
 public class MainActivity extends Activity {
-    private WebView webView; private ValueCallback<Uri[]> filePathCallback;
+    private WebView webView; private ValueCallback<Uri[]> filePathCallback; private TextToSpeech tts; private SpeechRecognizer sr;
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) { tts.setLanguage(new Locale("bn", "BD")); tts.setPitch(1.25f); tts.setSpeechRate(1.05f); } });
+        sr = SpeechRecognizer.createSpeechRecognizer(this);
+        sr.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle b) {}
+            @Override public void onBeginningOfSpeech() { if (tts != null) tts.stop(); }
+            @Override public void onRmsChanged(float v) {}
+            @Override public void onBufferReceived(byte[] b) {}
+            @Override public void onEndOfSpeech() {}
+            @Override public void onPartialResults(Bundle b) {}
+            @Override public void onEvent(int t, Bundle b) {}
+            @Override public void onError(int e) { runOnUiThread(() -> webView.evaluateJavascript("window.onMayaTurboVoice && window.onMayaTurboVoice('')", null)); }
+            @Override public void onResults(Bundle r) {
+                ArrayList<String> m = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (m != null && !m.isEmpty()) {
+                    String safe = m.get(0).replace("\\", "\\\\").replace("'", "\\'");
+                    runOnUiThread(() -> webView.evaluateJavascript("window.onMayaTurboVoice && window.onMayaTurboVoice('" + safe + "')", null));
+                }
+            }
+        });
         webView = new WebView(this); WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true); ws.setDomStorageEnabled(true); ws.setMediaPlaybackRequiresUserGesture(false); ws.setAllowFileAccess(true);
         webView.setWebViewClient(new WebViewClient());
@@ -39,14 +58,21 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == 303 && filePathCallback != null) { filePathCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data)); filePathCallback = null; }
     }
+    @Override protected void onDestroy() { super.onDestroy(); if (sr != null) sr.destroy(); if (tts != null) tts.shutdown(); }
     public class AndroidBridge {
         @JavascriptInterface public void requestAllPermsNow() { runOnUiThread(() -> requestAllPerms()); }
         @JavascriptInterface public void requestIgnoreBattery() { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+        @JavascriptInterface public void speakOffline(String txt) { if (tts != null) tts.speak(txt, TextToSpeech.QUEUE_FLUSH, null, "t1"); }
+        @JavascriptInterface public void stopSpeak() { if (tts != null) tts.stop(); }
+        @JavascriptInterface public void startVoiceInput(String lang) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang != null ? lang : "bn-BD"); sr.startListening(i);
+            });
+        }
         @JavascriptInterface public void goHome() {
-            Intent home = new Intent(Intent.ACTION_MAIN);
-            home.addCategory(Intent.CATEGORY_HOME);
-            home.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(home);
+            Intent home = new Intent(Intent.ACTION_MAIN); home.addCategory(Intent.CATEGORY_HOME); home.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(home);
         }
         @JavascriptInterface public void startCallService() {
             Intent i = new Intent(MainActivity.this, CallForegroundService.class);
@@ -66,19 +92,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void launchAppByName(String rawName) {
             String q = rawName.toLowerCase().trim();
             if (q.contains("গ্যালারি") || q.contains("gallery") || q.contains("photo") || q.contains("ছবি")) {
-                Intent g = new Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-                g.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                Intent g = new Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI); g.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try { startActivity(g); return; } catch (Exception ignored) { q = "photos"; }
             }
             if (q.contains("ক্যামেরা") || q.contains("camera")) {
                 try { startActivity(new Intent(MediaStore.ACTION_IMAGE_CAPTURE).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; } catch (Exception ignored) { q = "camera"; }
             }
-            if (q.contains("ইউটিউব")) q = "youtube";
-            else if (q.contains("ফেসবুক")) q = "facebook";
-            else if (q.contains("টিকটক")) q = "tiktok";
+            if (q.contains("ইউটিউব")) q = "youtube"; else if (q.contains("ফেসবুক")) q = "facebook"; else if (q.contains("টিকটক")) q = "tiktok";
             else if (q.contains("হোয়াটসঅ্যাপ") || q.contains("হোয়াটসঅ্যাপ")) q = "whatsapp";
             else if (q.contains("সেটিংস")) { startActivity(new Intent(Settings.ACTION_SETTINGS)); return; }
-
             PackageManager pm = getPackageManager();
             for (ApplicationInfo info : pm.getInstalledApplications(0)) {
                 if (pm.getApplicationLabel(info).toString().toLowerCase().contains(q)) {
@@ -86,7 +108,6 @@ public class MainActivity extends Activity {
                     if (l != null) { l.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(l); return; }
                 }
             }
-            runOnUiThread(() -> Toast.makeText(MainActivity.this, "App not found: " + rawName, Toast.LENGTH_SHORT).show());
         }
         @JavascriptInterface public void toggleFlashlight(boolean on) {
             try { CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE); cm.setTorchMode(cm.getCameraIdList()[0], on); } catch (Exception ignored) {}
